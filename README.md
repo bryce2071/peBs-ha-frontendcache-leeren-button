@@ -16,7 +16,7 @@ reload. German user interface.*
 ## Installation
 
 1. **Einstellungen → Marketplace → Über Link hinzufügen** und
-   `https://github.com/bryce2071/pe-s-ha-frontendcache-leeren-button` eintragen (Typ *Dashboard*), dann
+   `https://github.com/bryce2071/peBs-ha-frontendcache-leeren-button` eintragen (Typ *Dashboard*), dann
    **peBs Cache leeren** herunterladen. Die Ressource trägt der Marketplace selbst ein.
 2. Browser bzw. App einmal neu laden. Danach steht die Karte in der Kartenauswahl.
 
