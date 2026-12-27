@@ -1,6 +1,6 @@
 /*
  * peBs Cache leeren – Dashboard-Karte für Home Assistant
- * Version 1.1.0
+ * Version 1.2.0
  *
  * Holt alle Dateien der Zusatzkarten (Dashboard-Ressourcen, Karten aus
  * Integrationen, eigene Seiten) frisch vom Server, ersetzt damit die alten
@@ -10,8 +10,11 @@
  * Neu in 1.1.0: erkennt nach einem Neustart von Home Assistant, beim Zurückkehren
  * in die App und alle 5 Minuten, dass es neue Kartenversionen gibt, und bietet
  * „Neu laden“ an (pro Gerät abschaltbar).
+ *
+ * Neu in 1.2.0: „Jetzt leeren“ und „Jetzt prüfen“ nutzen den gemeinsamen Baustein PebsAktualisieren
+ * (⟳ dreht sich, danach ✓ oder rot mit Grund) und zeigen pebsStand („Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“).
  */
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const TAG = "pebs-cache-leeren-card";
 
 const ERGEBNIS_KEY = "pebs-cache-leeren:ergebnis"; // sessionStorage: Meldung nach dem Neuladen
@@ -19,6 +22,7 @@ const SPERRE_KEY = "pebs-cache-leeren:letzter-start"; // sessionStorage: Schutz 
 const ZULETZT_KEY = "pebs-cache-leeren:zuletzt"; // localStorage: letzter Lauf auf diesem Gerät
 const HINWEIS_KEY = "pebs-cache-leeren:hinweis"; // localStorage: "aus" = keine Hinweise auf diesem Gerät
 const GEMELDET_KEY = "pebs-cache-leeren:gemeldet"; // sessionStorage: schon gemeldete neue Versionen
+const GEPRUEFT_KEY = "pebs-cache-leeren:geprueft"; // localStorage: letzte gelungene Prüfung auf diesem Gerät
 
 const AUTO_VERZOEGERUNG_MS = 1500;
 const MAX_DATEIEN = 400;
@@ -350,11 +354,28 @@ async function leereCache(hass, fortschritt, zusatz = []) {
     }
   }
   e.dauer = Math.round(performance.now() - start);
+  e.zeit = Date.now(); // Ende des Laufs = „Zuletzt aktualisiert“
   return e;
 }
 
 /* ---------- Neue Kartenversionen erkennen ---------- */
-const ZUSTAND = { neu: [], letztePruefung: 0, prueftGerade: false };
+const ZUSTAND = {
+  neu: [],
+  letztePruefung: 0,
+  prueftGerade: false,
+  leertGerade: false,
+  geprueftZeit: (() => {
+    try {
+      return Number(localStorage.getItem(GEPRUEFT_KEY)) || 0;
+    } catch (e) {
+      return 0;
+    }
+  })(),
+};
+
+// Läuft im Hintergrund etwas (automatische Prüfung, „Neu laden“ aus der Meldung)? Die Karten lassen dann ihr ⟳ drehen.
+const meldeLauf = (art, laeuft, manuell = false) =>
+  window.dispatchEvent(new CustomEvent("pebs-cache-leeren-laeuft", { detail: { art, laeuft, manuell } }));
 
 // Was diese Seite tatsächlich geladen hat
 const geladeneSchluessel = () => {
@@ -422,6 +443,8 @@ async function sucheNeueVersionen(hass) {
 
 async function ladeNeu(zusatz) {
   zeigeMeldung("Lade neue Kartenversionen …", { duration: 20000 });
+  ZUSTAND.leertGerade = true;
+  meldeLauf("leeren", true);
   const hass = holeHass();
   let e = null;
   try {
@@ -461,16 +484,24 @@ async function pruefe(manuell = false) {
   if (!hass) return null;
   ZUSTAND.prueftGerade = true;
   if (!manuell) ZUSTAND.letztePruefung = Date.now(); // Sperre nur für automatische Prüfungen
+  meldeLauf("pruefen", true, manuell);
   try {
     const neu = await sucheNeueVersionen(hass);
     ZUSTAND.neu = neu;
-    window.dispatchEvent(new CustomEvent("pebs-cache-leeren-pruefung", { detail: { neu } }));
+    ZUSTAND.geprueftZeit = Date.now();
+    try {
+      localStorage.setItem(GEPRUEFT_KEY, String(ZUSTAND.geprueftZeit));
+    } catch (e) {
+      /* weiter */
+    }
+    window.dispatchEvent(new CustomEvent("pebs-cache-leeren-pruefung", { detail: { neu, zeit: ZUSTAND.geprueftZeit } }));
     if (neu.length && !manuell && hinweisAn()) meldeNeueVersionen(neu);
     return neu;
   } catch (e) {
     return null;
   } finally {
     ZUSTAND.prueftGerade = false;
+    meldeLauf("pruefen", false, manuell);
   }
 }
 
@@ -503,6 +534,291 @@ if (!window.__pebsCacheLeerenUeberwachung) {
   starteUeberwachung();
 }
 
+/* ---------- Gemeinsame peBs-Bausteine (unverändert aus peBs-ha-einkaeufe übernommen) ---------- */
+  // ------------------------------------------------------------------ Animierter Aktualisieren-Knopf (gleich in allen peBs-Karten)
+  // Knöpfe, die Daten neu holen, tragen data-pebs-ak. Gedrückt dreht sich das ⟳, ein Lichtstreifen läuft über den Knopf und
+  // dort steht „Wird aktualisiert …“; danach steht kurz „Aktualisiert“ mit ✓ (grün) oder „Nicht aktualisiert“ (rot, Grund
+  // darunter). Läuft eine Aktualisierung im Hintergrund (Zeitplan, anderes Gerät), setzt die Karte data-pebs-ak="laeuft" –
+  // dann dreht sich der Knopf ebenso (ohne ✓ am Ende). Der Zustand hängt am Merkmal des Knopfs (Aktion,
+  // Kennung, Beschriftung) und übersteht das Neuzeichnen der Karte; die Drehung läuft dabei ohne Sprung weiter. Eigene
+  // Texte: data-pebs-ak-text="Wird eingelesen …|Eingelesen|Nicht eingelesen" am Knopf oder optionen beim Drücken.
+  // Einbinden: PebsAktualisieren.anbinden(shadowRoot) – auch für Fenster mit eigener Wurzel; mehrfaches Anbinden schadet nicht.
+  // Drücken: PebsAktualisieren.anbinden(wurzel).aktualisieren(knopf, arbeit, optionen). arbeit() meldet: false = nicht
+  // aktualisiert, Text = nicht aktualisiert mit Grund, Fehler werfen = nicht aktualisiert mit Fehlertext, null = abgebrochen
+  // (keine Anzeige), alles andere = aktualisiert. optionen: { laeuft, ok, fehler } ersetzt die Texte; warten (ms, Standard
+  // 15 s): so lange weiterdrehen, wie die Karte den Knopf danach noch als laufend zeigt.
+  class PebsAktualisieren {
+    static anbinden(wurzel) {
+      if (!wurzel) return null;
+      let a = PebsAktualisieren.gebunden.get(wurzel);
+      if (!a) {
+        a = new PebsAktualisieren(wurzel);
+        PebsAktualisieren.gebunden.set(wurzel, a);
+      }
+      return a;
+    }
+
+    constructor(wurzel) {
+      this.wurzel = wurzel;
+      this.staende = new Map(); // Merkmal → { phase, beginn, texte, grund }
+      this.extern = new Map(); // Merkmal → Beginn einer Aktualisierung, die die Karte als laufend zeigt
+      this.geaendert = new Set();
+      try {
+        const blatt = new CSSStyleSheet();
+        blatt.replaceSync(PebsAktualisieren.STIL);
+        wurzel.adoptedStyleSheets = [...wurzel.adoptedStyleSheets, blatt];
+      } catch (e) {
+        /* ohne eigenen Stil: nur Symbol und Text wechseln */
+      }
+      this.beobachter = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => this.anwenden());
+      this.anwenden();
+    }
+
+    static merkmal(knopf) {
+      if (knopf._pebsAk) return knopf._pebsAk.merkmal;
+      const attr = (el) => [...el.attributes]
+        .filter((a) => /^(data-|id$|name$|value$|type$)/.test(a.name) && !a.name.startsWith("data-pebs-"))
+        .map((a) => `${a.name}=${a.value}`).join(",");
+      const teile = [`${knopf.tagName}[${attr(knopf)}]`];
+      for (let el = knopf.parentElement; el; el = el.parentElement) {
+        const d = el.dataset || {};
+        if (d.id || d.key || d.uid) {
+          teile.push(`${el.tagName}[${d.id || ""},${d.key || ""},${d.uid || ""}]`);
+          break;
+        }
+      }
+      teile.push((knopf.textContent || "").trim());
+      return teile.join("|");
+    }
+
+    static texte(knopf, s) {
+      const [laeuft, ok, fehler] = String(knopf.getAttribute("data-pebs-ak-text") || "").split("|");
+      const eigen = Object.fromEntries(Object.entries({ laeuft, ok, fehler }).filter(([, t]) => t));
+      return { ...PebsAktualisieren.TEXTE, ...eigen, ...(s ? s.texte : {}) };
+    }
+
+    // Zeigt die Karte den Knopf (nach dem Neuzeichnen) als laufend?
+    laeuftExtern(merkmal) {
+      if (typeof this.wurzel.querySelectorAll !== "function") return false;
+      return [...this.wurzel.querySelectorAll('[data-pebs-ak="laeuft"]')].some((k) => PebsAktualisieren.merkmal(k) === merkmal);
+    }
+
+    // arbeit ausführen und den Stand am Knopf zeigen
+    async aktualisieren(knopf, arbeit, optionen = {}) {
+      if (!knopf || !knopf.isConnected) return arbeit();
+      if (!knopf.hasAttribute("data-pebs-ak")) knopf.setAttribute("data-pebs-ak", "");
+      const merkmal = PebsAktualisieren.merkmal(knopf);
+      const alt = this.staende.get(merkmal);
+      if (alt && alt.phase === "laeuft") return undefined; // läuft schon
+      clearTimeout(alt?.uhr);
+      const { warten = 15000, ...texte } = optionen || {};
+      const s = { merkmal, phase: "laeuft", beginn: this.extern.get(merkmal) ?? Date.now(), grund: "", texte };
+      this.staende.set(merkmal, s);
+      this.anwenden();
+      const start = Date.now();
+      let ergebnis;
+      let grund = "";
+      try {
+        ergebnis = await arbeit();
+      } catch (e) {
+        ergebnis = false;
+        grund = String(e?.message || e || "");
+      }
+      if (ergebnis === null && !grund) {
+        if (this.staende.get(merkmal) === s) this.loesen(merkmal);
+        return null;
+      }
+      if (typeof ergebnis === "string") grund = ergebnis;
+      const ok = ergebnis !== false && typeof ergebnis !== "string" && !grund;
+      const rest = 1000 - (Date.now() - start); // mindestens eine Umdrehung – man sieht, dass der Druck ankam
+      if (rest > 0) await new Promise((fertig) => setTimeout(fertig, rest));
+      // Zeigt die Karte noch „läuft“ (Arbeit im Hintergrund), weiterdrehen, bis sie fertig meldet
+      const bis = Date.now() + warten;
+      while (ok && this.staende.get(merkmal) === s && Date.now() < bis && this.laeuftExtern(merkmal)) {
+        await new Promise((fertig) => setTimeout(fertig, 250));
+      }
+      if (this.staende.get(merkmal) !== s) return ergebnis;
+      this.extern.delete(merkmal); // das ✓ kommt von hier, nicht noch einmal vom Ende im Hintergrund
+      s.phase = ok ? "ok" : "fehler";
+      s.grund = ok ? "" : grund;
+      this.anwenden();
+      s.uhr = setTimeout(() => {
+        if (this.staende.get(merkmal) === s) this.loesen(merkmal);
+      }, ok ? 2200 : 6000);
+      return ergebnis;
+    }
+
+    loesen(merkmal) {
+      clearTimeout(this.staende.get(merkmal)?.uhr);
+      this.staende.delete(merkmal);
+      this.anwenden();
+    }
+
+    anwenden() {
+      if (!this.wurzel || typeof this.wurzel.querySelectorAll !== "function") return;
+      this.beobachter?.disconnect();
+      try {
+        const jetzt = Date.now();
+        const knoepfe = [...this.wurzel.querySelectorAll("[data-pebs-ak]")];
+        const gesehen = new Map(); // Merkmal → läuft laut Karte
+        for (const k of knoepfe) {
+          const m = PebsAktualisieren.merkmal(k);
+          gesehen.set(m, gesehen.get(m) || k.getAttribute("data-pebs-ak") === "laeuft");
+        }
+        // Lauf im Hintergrund zu Ende (oder Knopf nicht mehr zu sehen): einfach wieder normal – das ✓ gibt es nur nach dem Drücken
+        for (const m of this.extern.keys()) {
+          if (!gesehen.get(m)) this.extern.delete(m);
+        }
+        for (const [m, laeuft] of gesehen) {
+          if (laeuft && !this.extern.has(m)) this.extern.set(m, this.staende.get(m)?.beginn ?? jetzt);
+        }
+        for (const k of this.geaendert) {
+          if (!k.isConnected) {
+            k._pebsAkGrund?.remove();
+            this.geaendert.delete(k);
+          }
+        }
+        for (const k of knoepfe) {
+          const m = PebsAktualisieren.merkmal(k);
+          const s = this.staende.get(m);
+          const phase = s ? s.phase : this.extern.has(m) ? "laeuft" : "";
+          this.zeigen(k, phase, s, s?.beginn ?? this.extern.get(m) ?? jetzt);
+        }
+      } finally {
+        this.beobachter?.observe(this.wurzel, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-pebs-ak"] });
+      }
+    }
+
+    zeigen(k, phase, s, beginn) {
+      if (!phase) {
+        if (k._pebsAk) this.zuruecksetzen(k);
+        return;
+      }
+      const grund = phase === "fehler" && s ? s.grund : "";
+      if (!k._pebsAk) {
+        k._pebsAk = {
+          merkmal: PebsAktualisieren.merkmal(k), html: k.innerHTML, phase: "", grund: "",
+          titel: k.getAttribute("title"), aria: k.getAttribute("aria-label"),
+        };
+        this.geaendert.add(k);
+      }
+      if (k._pebsAk.phase === phase && k._pebsAk.grund === grund) return;
+      if (phase === "laeuft" && k._pebsAk.phase !== "laeuft") {
+        k.style.setProperty("--pebs-ak-phase", `-${(Date.now() - beginn) % 1000}ms`); // Drehung ohne Sprung fortsetzen
+      }
+      k._pebsAk.phase = phase;
+      k._pebsAk.grund = grund;
+      const texte = PebsAktualisieren.texte(k, s);
+      const vorlage = document.createElement("template");
+      vorlage.innerHTML = k._pebsAk.html;
+      const inhalt = vorlage.content;
+      const symbol = { laeuft: "mdi:refresh", ok: "mdi:check", fehler: "mdi:alert-circle-outline" }[phase];
+      let ikon = inhalt.querySelector("ha-icon");
+      if (!ikon) {
+        ikon = document.createElement("ha-icon");
+        const anderes = inhalt.querySelector("ha-svg-icon, svg");
+        if (anderes) anderes.replaceWith(ikon);
+        else inhalt.prepend(ikon);
+      }
+      ikon.setAttribute("icon", symbol);
+      ikon.classList.add("pebs-ak-ikon");
+      // Beschriftung: der erste Text außerhalb des Symbols bekommt den neuen Text (Leerzeichen davor und danach bleiben),
+      // weitere Texte werden leer
+      let beschriftet = false;
+      const gang = document.createTreeWalker(inhalt, NodeFilter.SHOW_TEXT);
+      for (let t = gang.nextNode(); t; t = gang.nextNode()) {
+        if (ikon.contains(t) || !t.nodeValue.trim()) continue;
+        const [, vor, , nach] = t.nodeValue.match(/^(\s*)([\s\S]*?)(\s*)$/);
+        t.nodeValue = beschriftet ? "" : vor + texte[phase] + nach;
+        beschriftet = true;
+      }
+      k.replaceChildren(inhalt);
+      k.classList.remove("pebs-ak-laeuft", "pebs-ak-ok", "pebs-ak-fehler");
+      k.classList.add(`pebs-ak-${phase}`);
+      k.classList.toggle("pebs-ak-rund", !beschriftet);
+      if (phase === "laeuft") k.setAttribute("aria-busy", "true");
+      else k.removeAttribute("aria-busy");
+      const titel = grund ? `${texte[phase]}: ${grund}` : texte[phase];
+      k.setAttribute("title", titel);
+      if (!beschriftet) k.setAttribute("aria-label", titel);
+      k._pebsAkGrund?.remove();
+      k._pebsAkGrund = null;
+      if (grund && beschriftet) {
+        const g = document.createElement("span");
+        g.className = "pebs-ak-grund";
+        g.setAttribute("role", "alert");
+        g.textContent = grund;
+        if (k.parentElement) k.parentElement.appendChild(g); // unter die Knopfreihe, nicht zwischen die Knöpfe
+        else k.insertAdjacentElement("afterend", g);
+        k._pebsAkGrund = g;
+      }
+    }
+
+    zuruecksetzen(k) {
+      const a = k._pebsAk;
+      k._pebsAkGrund?.remove();
+      k.innerHTML = a.html;
+      k.classList.remove("pebs-ak-laeuft", "pebs-ak-ok", "pebs-ak-fehler", "pebs-ak-rund");
+      k.removeAttribute("aria-busy");
+      k.style.removeProperty("--pebs-ak-phase");
+      if (a.titel === null) k.removeAttribute("title");
+      else k.setAttribute("title", a.titel);
+      if (a.aria === null) k.removeAttribute("aria-label");
+      else k.setAttribute("aria-label", a.aria);
+      delete k._pebsAk;
+      delete k._pebsAkGrund;
+      this.geaendert.delete(k);
+    }
+  }
+  PebsAktualisieren.gebunden = new WeakMap();
+  PebsAktualisieren.TEXTE = { laeuft: "Wird aktualisiert …", ok: "Aktualisiert", fehler: "Nicht aktualisiert" };
+  PebsAktualisieren.STIL = `
+    [data-pebs-ak] { transition:transform .12s ease, background-color .25s ease, border-color .25s ease, color .25s ease; }
+    [data-pebs-ak]:active { transform:scale(.94); }
+    [data-pebs-ak] ha-icon { display:inline-flex; transition:transform .45s ease; }
+    @media (hover: hover) {
+      [data-pebs-ak]:not(.pebs-ak-laeuft, .pebs-ak-ok, .pebs-ak-fehler, :disabled):hover ha-icon { transform:rotate(180deg); }
+    }
+    .pebs-ak-laeuft, .pebs-ak-ok, .pebs-ak-fehler { position:relative; overflow:hidden; opacity:1 !important; }
+    .pebs-ak-laeuft { pointer-events:none; cursor:progress; }
+    .pebs-ak-laeuft .pebs-ak-ikon { animation:pebs-ak-drehen 1s linear infinite; animation-delay:var(--pebs-ak-phase, 0ms); }
+    .pebs-ak-laeuft:not(.pebs-ak-rund)::after {
+      content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+      background:linear-gradient(105deg, transparent 30%, rgba(255,255,255,.5) 50%, transparent 70%) no-repeat;
+      background:linear-gradient(105deg, transparent 30%, color-mix(in srgb, currentColor 40%, transparent) 50%, transparent 70%) no-repeat;
+      background-size:250% 100%; animation:pebs-ak-streifen 1.4s ease-in-out infinite;
+    }
+    .pebs-ak-laeuft.pebs-ak-rund { color:var(--primary-color, #03a9f4) !important; animation:pebs-ak-puls 1.2s ease-out infinite; }
+    .pebs-ak-ok { background:var(--success-color, #43a047) !important; border-color:var(--success-color, #43a047) !important; color:#fff !important; }
+    .pebs-ak-fehler { background:var(--error-color, #db4437) !important; border-color:var(--error-color, #db4437) !important; color:#fff !important;
+      animation:pebs-ak-wackeln .45s ease-in-out; }
+    .pebs-ak-ok .pebs-ak-ikon { animation:pebs-ak-hupf .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+    .pebs-ak-grund { display:block; flex-basis:100%; margin-top:4px; color:var(--error-color, #db4437); font-size:.8rem; line-height:1.3; }
+    @keyframes pebs-ak-drehen { to { transform:rotate(360deg); } }
+    @keyframes pebs-ak-streifen { from { background-position:130% 0; } to { background-position:-30% 0; } }
+    @keyframes pebs-ak-puls {
+      from { box-shadow:0 0 0 0 rgba(3, 169, 244, .45); box-shadow:0 0 0 0 color-mix(in srgb, var(--primary-color, #03a9f4) 45%, transparent); }
+      to { box-shadow:0 0 0 10px rgba(3, 169, 244, 0); box-shadow:0 0 0 10px color-mix(in srgb, var(--primary-color, #03a9f4) 0%, transparent); }
+    }
+    @keyframes pebs-ak-hupf { from { transform:scale(.2) rotate(-120deg); opacity:0; } to { transform:none; opacity:1; } }
+    @keyframes pebs-ak-wackeln { 20%, 60% { transform:translateX(-3px); } 40%, 80% { transform:translateX(3px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .pebs-ak-laeuft .pebs-ak-ikon { animation-duration:2.5s; }
+      .pebs-ak-laeuft::after, .pebs-ak-laeuft.pebs-ak-rund, .pebs-ak-ok .pebs-ak-ikon, .pebs-ak-fehler { animation:none; }
+    }
+  `;
+
+  // ------------------------------------------------------------------ Zeile „Zuletzt aktualisiert“ (gleich in allen peBs-Karten)
+  // Steht neben jedem Aktualisieren-Knopf: immer mit Datum und Uhrzeit, z. B. „Zuletzt aktualisiert: 27.12.2026, 17:13 Uhr“.
+  // zeit: ISO-Text, Millisekunden oder leer (dann „noch nie“). Reiner Text ohne HTML.
+  const pebsStand = (zeit) => {
+    const d = new Date(typeof zeit === "string" ? zeit.trim().replace(/^(\d{4}-\d{2}-\d{2}) (?=\d)/, "$1T") : zeit || NaN);
+    if (Number.isNaN(d.getTime())) return "Zuletzt aktualisiert: noch nie";
+    const z = (n) => String(n).padStart(2, "0");
+    return `Zuletzt aktualisiert: ${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
+  };
+  // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
+
 /* ---------- Die Karte ---------- */
 class PebsCacheLeerenCard extends HTMLElement {
   static getStubConfig() {
@@ -527,7 +843,11 @@ class PebsCacheLeerenCard extends HTMLElement {
 
   constructor() {
     super();
-    this._beiPruefung = (ev) => this._zeigeNeuigkeiten(ev.detail && ev.detail.neu, false);
+    this._beiPruefung = (ev) => {
+      this._aktualisiereStaende();
+      this._zeigeNeuigkeiten(ev.detail && ev.detail.neu, false);
+    };
+    this._beiLauf = (ev) => this._zeigeLauf(ev.detail);
   }
 
   setConfig(config) {
@@ -551,13 +871,16 @@ class PebsCacheLeerenCard extends HTMLElement {
 
   connectedCallback() {
     window.addEventListener("pebs-cache-leeren-pruefung", this._beiPruefung);
+    window.addEventListener("pebs-cache-leeren-laeuft", this._beiLauf);
     if (this._hass && !this._root) this._baue();
+    if (this._root) this._aktualisiereStaende();
     if (this._root && !this._laeuft && ZUSTAND.neu.length) this._zeigeNeuigkeiten(ZUSTAND.neu, false);
     this._pruefeAutoStart();
   }
 
   disconnectedCallback() {
     window.removeEventListener("pebs-cache-leeren-pruefung", this._beiPruefung);
+    window.removeEventListener("pebs-cache-leeren-laeuft", this._beiLauf);
     if (this._countdown) {
       clearTimeout(this._countdown);
       this._countdown = null;
@@ -630,14 +953,12 @@ class PebsCacheLeerenCard extends HTMLElement {
     } catch (err) {
       /* weiter */
     }
-    this._knopf.disabled = true;
-    this._karte.classList.add("laeuft");
-    this._knopfText.textContent = "Wird geleert …";
     this._status("Suche Kartendateien …", "");
     this._balken.hidden = false;
 
-    let e;
-    try {
+    // Gemeinsamer Baustein: ⟳ dreht sich, danach ✓ (grün) oder rot mit Grund
+    let e = null;
+    const ergebnis = await PebsAktualisieren.anbinden(this._root).aktualisieren(this._knopf, async () => {
       e = await leereCache(
         this._hass,
         (fertig, gesamt) => {
@@ -646,13 +967,12 @@ class PebsCacheLeerenCard extends HTMLElement {
         },
         ZUSTAND.neu
       );
-    } catch (err) {
+      return e.fehler && !e.erneuert ? "Keine Datei erreichbar – ist Home Assistant verbunden?" : true;
+    });
+    if (!e || ergebnis === false || typeof ergebnis === "string") {
       this._laeuft = false;
-      this._knopf.disabled = false;
-      this._karte.classList.remove("laeuft");
-      this._knopfText.textContent = "Jetzt leeren";
       this._balken.hidden = true;
-      this._status(`Fehler: ${err && err.message ? err.message : err}`, "fehler");
+      this._status(typeof ergebnis === "string" ? ergebnis : "Cache leeren hat nicht geklappt – bitte noch einmal tippen.", "fehler");
       return;
     }
 
@@ -662,6 +982,7 @@ class PebsCacheLeerenCard extends HTMLElement {
     } catch (err) {
       /* weiter */
     }
+    this._aktualisiereStaende(); // „Zuletzt aktualisiert“ zeigt sofort die neue Zeit
     this._status(`✓ ${ergebnisText(e, false)} – lade neu …`, "ok");
 
     if (!this.isConnected) {
@@ -690,19 +1011,44 @@ class PebsCacheLeerenCard extends HTMLElement {
       }
       // Zurück zur vorherigen Seite (unbekannt: Startseite) – vollständig neu geladen
       location.replace(ziel || "/");
-    }, 400);
+    }, 700); // das ✓ kurz stehen lassen
   }
 
   async _jetztPruefen() {
-    if (this._prueftKnopf.disabled) return;
-    this._prueftKnopf.disabled = true;
-    this._prueftKnopf.classList.add("dreht");
     this._status("Prüfe auf neue Kartenversionen …", "");
-    const neu = await pruefe(true);
-    this._prueftKnopf.disabled = false;
-    this._prueftKnopf.classList.remove("dreht");
-    if (neu === null) this._status("Prüfen gerade nicht möglich – bitte gleich noch einmal.", "fehler");
-    else this._zeigeNeuigkeiten(neu, true);
+    const ergebnis = await PebsAktualisieren.anbinden(this._root).aktualisieren(this._prueftKnopf, async () => {
+      // Läuft gerade eine automatische Prüfung, deren Ende abwarten
+      for (let i = 0; i < 60 && ZUSTAND.prueftGerade; i++) await new Promise((fertig) => setTimeout(fertig, 250));
+      const neu = await pruefe(true);
+      if (neu === null) return "Prüfen gerade nicht möglich – bitte gleich noch einmal";
+      this._aktualisiereStaende();
+      this._zeigeNeuigkeiten(neu, true);
+      return true;
+    });
+    if (typeof ergebnis === "string") this._status(ergebnis, "fehler");
+  }
+
+  // Lauf im Hintergrund (automatische Prüfung, „Neu laden“ aus der Meldung): ⟳ am passenden Knopf drehen lassen
+  _zeigeLauf(d) {
+    if (!d || !this._root) return;
+    if (d.art === "pruefen" && !d.manuell && this._prueftKnopf) {
+      this._prueftKnopf.setAttribute("data-pebs-ak", d.laeuft ? "laeuft" : "");
+    }
+    if (d.art === "leeren" && this._knopf && !this._laeuft) {
+      this._knopf.setAttribute("data-pebs-ak", d.laeuft ? "laeuft" : "");
+    }
+  }
+
+  // Zeilen „Zuletzt aktualisiert: …“ unter den Knöpfen (gemeinsamer Baustein pebsStand)
+  _aktualisiereStaende() {
+    let e = null;
+    try {
+      e = JSON.parse(localStorage.getItem(ZULETZT_KEY) || "null");
+    } catch (err) {
+      e = null;
+    }
+    if (this._standLeeren) this._standLeeren.textContent = pebsStand(e && e.zeit);
+    if (this._standPruefen) this._standPruefen.textContent = pebsStand(ZUSTAND.geprueftZeit || null);
   }
 
   _zeigeNeuigkeiten(neu, auchWennLeer) {
@@ -727,14 +1073,13 @@ class PebsCacheLeerenCard extends HTMLElement {
     } catch (err) {
       e = null;
     }
+    this._aktualisiereStaende();
     if (!e) {
-      this._status("Auf diesem Gerät noch nicht benutzt.", "");
+      this._status("", "");
       return;
     }
-    const d = new Date(e.zeit);
-    const wann = d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     const dauer = e.dauer >= 1000 ? ` (${(e.dauer / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 })} s)` : "";
-    this._status(`Zuletzt ${wann}: ${ergebnisText(e)}${dauer}`, "");
+    this._status(`Ergebnis: ${ergebnisText(e)}${dauer}`, "");
   }
 
   _baue() {
@@ -759,12 +1104,11 @@ class PebsCacheLeerenCard extends HTMLElement {
           padding: 14px 16px; border: none; border-radius: 12px; cursor: pointer;
           font: inherit; font-size: 1.05rem; font-weight: 600;
           background: var(--primary-color); color: var(--text-primary-color, #fff);
-          -webkit-tap-highlight-color: transparent; transition: filter 0.15s, transform 0.1s;
+          -webkit-tap-highlight-color: transparent;
         }
-        button.knopf:active { transform: scale(0.98); }
-        button.knopf:disabled { cursor: default; filter: saturate(0.6) brightness(0.95); }
-        .laeuft button.knopf ha-icon, .dreht ha-icon { animation: dreh 0.9s linear infinite; }
-        @keyframes dreh { to { transform: rotate(360deg); } }
+        .reihe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+        .reihe-leeren .stand { flex-basis: 100%; }
+        .stand { font-size: 0.85rem; color: var(--secondary-text-color); user-select: text; -webkit-user-select: text; }
         .balken { height: 4px; border-radius: 2px; background: var(--divider-color); margin-top: 10px; overflow: hidden; }
         .fuellung { height: 100%; width: 0; background: var(--primary-color); transition: width 0.2s; }
         .status {
@@ -774,6 +1118,8 @@ class PebsCacheLeerenCard extends HTMLElement {
         .status.ok { color: var(--success-color, #43a047); font-weight: 600; }
         .status.fehler { color: var(--error-color, #db4437); font-weight: 600; }
         .status.hinweis { color: var(--warning-color, #ffa600); font-weight: 600; }
+        .pruefen-reihe { margin-top: 8px; }
+        .pruefen-reihe .pruefen { margin-top: 0; }
         .abbrechen, .pruefen {
           margin-top: 8px; background: none; border: 1px solid var(--divider-color); border-radius: 10px;
           padding: 6px 14px; color: var(--primary-text-color); font: inherit; cursor: pointer;
@@ -808,9 +1154,13 @@ class PebsCacheLeerenCard extends HTMLElement {
             <ha-icon icon="mdi:cog"></ha-icon>
           </button>
         </div>
-        <button class="knopf" type="button" aria-label="Cache jetzt leeren">
-          <ha-icon icon="mdi:refresh"></ha-icon><span class="knopf-text">Jetzt leeren</span>
-        </button>
+        <div class="reihe reihe-leeren">
+          <button class="knopf" type="button" data-aktion="leeren" data-pebs-ak="${ZUSTAND.leertGerade ? "laeuft" : ""}"
+            data-pebs-ak-text="Wird geleert …|Geleert|Nicht geleert" aria-label="Cache jetzt leeren">
+            <ha-icon icon="mdi:refresh"></ha-icon><span class="knopf-text">Jetzt leeren</span>
+          </button>
+          <div class="stand stand-leeren"></div>
+        </div>
         <div class="balken" hidden><div class="fuellung"></div></div>
         <div class="status" aria-live="polite"></div>
         <button class="abbrechen" type="button" hidden>Abbrechen</button>
@@ -819,7 +1169,11 @@ class PebsCacheLeerenCard extends HTMLElement {
             <input type="checkbox" class="hinweis-schalter">
             <span>Bei neuen Kartenversionen „Neu laden“ anbieten (gilt nur für dieses Gerät)</span>
           </label>
-          <button class="pruefen" type="button"><ha-icon icon="mdi:refresh"></ha-icon><span>Jetzt prüfen</span></button>
+          <div class="reihe pruefen-reihe">
+            <button class="pruefen" type="button" data-aktion="pruefen" data-pebs-ak="${ZUSTAND.prueftGerade ? "laeuft" : ""}"
+              data-pebs-ak-text="Wird geprüft …|Geprüft|Nicht geprüft"><ha-icon icon="mdi:refresh"></ha-icon><span>Jetzt prüfen</span></button>
+            <div class="stand stand-pruefen"></div>
+          </div>
         </div>
         <details class="info" ${c.erklaerung === false ? "hidden" : ""}>
           <summary>ℹ️ Was macht dieser Knopf?</summary>
@@ -831,6 +1185,7 @@ class PebsCacheLeerenCard extends HTMLElement {
               <li>Danach zeigt eine kurze Meldung, wie viele Dateien veraltet waren.</li>
               <li><b>Neu in 1.1.0:</b> Nach einem Neustart von Home Assistant, beim Zurückkehren in die App und alle 5 Minuten schaut die Karte nach, ob es neue Versionen deiner Karten gibt. Dann erscheint unten die Meldung „Neue Kartenversion …“ mit <b>Neu laden</b> – ein Tipp lädt alles frisch. Das läuft auf jeder Dashboard-Seite, auch wenn diese Karte dort nicht zu sehen ist.</li>
               <li>Zahnrad oben rechts: diese Meldungen für dieses Gerät abschalten oder sofort prüfen.</li>
+              <li><b>Neu in 1.2.0:</b> „Jetzt leeren“ und „Jetzt prüfen“ arbeiten wie die Aktualisieren-Knöpfe in allen peBs-Karten: Das ⟳ dreht sich, solange sie arbeiten (auch bei Prüfungen im Hintergrund), danach kurz ✓ grün oder rot mit dem Grund. Darunter steht „Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“ – beim Leeren der letzte Lauf auf diesem Gerät, beim Prüfen die letzte Prüfung.</li>
               <li>„Keine Datei war veraltet“, aber eine Karte sieht trotzdem alt aus? Dann liegt es nicht am Cache – meist fehlt nach einem Update noch der Neustart von Home Assistant.</li>
               <li>Eintrag „Cache leeren“ in der Seitenleiste: startet nach kurzem „Startet gleich …“ von selbst (mit Abbrechen-Knopf) und springt danach zurück zur vorherigen Seite. Öffnet die App direkt auf dieser Seite, startet er nicht von selbst – dann einfach tippen.</li>
               <li>Hilft es einmal nicht: Der App-Knopf unter Problemlösungen leert zusätzlich alles andere (danach müssen manche Geräte-Einstellungen neu gesetzt werden).</li>
@@ -839,10 +1194,12 @@ class PebsCacheLeerenCard extends HTMLElement {
           </div>
         </details>
       </ha-card>`;
+    PebsAktualisieren.anbinden(this._root); // animierter Aktualisieren-Knopf
     const $ = (s) => this._root.querySelector(s);
     this._karte = $("ha-card");
     this._knopf = $("button.knopf");
-    this._knopfText = $(".knopf-text");
+    this._standLeeren = $(".stand-leeren");
+    this._standPruefen = $(".stand-pruefen");
     this._statusEl = $(".status");
     this._balken = $(".balken");
     this._fuellung = $(".fuellung");

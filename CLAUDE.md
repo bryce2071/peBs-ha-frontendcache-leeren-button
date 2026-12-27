@@ -8,7 +8,10 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
 | Thema | Suchwort |
 | --- | --- |
 | Einstellwerte (Zeiten, Grenzen, Grundgerüst-Pfade) | `AUTO_VERZOEGERUNG_MS`, `PRUEF_TAKT_MS`, `PRUEF_NACH_NEUSTART_MS`, `KERN_PFADE` |
-| Gespeicherte Werte (Session/Gerät) | `ERGEBNIS_KEY`, `SPERRE_KEY`, `ZULETZT_KEY`, `HINWEIS_KEY`, `GEMELDET_KEY` |
+| Gespeicherte Werte (Session/Gerät) | `ERGEBNIS_KEY`, `SPERRE_KEY`, `ZULETZT_KEY`, `HINWEIS_KEY`, `GEMELDET_KEY`, `GEPRUEFT_KEY` |
+| Gemeinsame Bausteine Aktualisieren-Knopf und „Zuletzt aktualisiert“ | `PebsAktualisieren`, `pebsStand`, `data-pebs-ak` |
+| ⟳ bei Läufen im Hintergrund | `meldeLauf`, `_zeigeLauf` |
+| Zeilen „Zuletzt aktualisiert“ unter den Knöpfen | `_aktualisiereStaende`, `stand-leeren`, `stand-pruefen` |
 | Dateien finden (Ressourcen, Module, Panels, Geladenes) | `sammleDateien`, `findeImporte`, `normalisiere` |
 | Cache leeren, alt/neu vergleichen, Service Worker | `leereCache` |
 | Meldung nach dem Neuladen | `Nach dem Neuladen: Ergebnis` |
@@ -19,13 +22,16 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
 | Auto-Start, Countdown, Abbrechen, Schleifenschutz | `_pruefeAutoStart`, `_zeigeCountdown`, `_brichAb` |
 | Knopf „Jetzt leeren“ | `_starte` |
 | Zahnrad, Schalter pro Gerät, „Jetzt prüfen“ | `_jetztPruefen`, `hinweis-schalter`, `zahnrad` |
-| Statuszeile, „Zuletzt …“ | `_status`, `_zeigeZuletzt`, `_zeigeNeuigkeiten` |
+| Statuszeile „Ergebnis: …“, Hinweise | `_status`, `_zeigeZuletzt`, `_zeigeNeuigkeiten` |
 | Aussehen, zugeklappte Erklärung | `_baue`, `Was macht dieser Knopf` |
 | Bearbeiten-Dialog, Kartenauswahl | `getConfigForm`, `customCards` |
 
-## Funktionen (Stand 1.1.0)
+## Funktionen (Stand 1.2.0)
 
-- **Cache leeren (Knopf „Jetzt leeren“):** holt alle eigenen Dateien frisch vom Server und lädt dann neu. Gefunden werden
+- **Cache leeren (Knopf „Jetzt leeren“):** holt alle eigenen Dateien frisch vom Server und lädt dann neu. Der Knopf
+  arbeitet mit dem gemeinsamen Baustein `PebsAktualisieren` (⟳ dreht sich mit Lichtstreifen und „Wird geleert …“,
+  danach kurz ✓ „Geleert“ in Grün oder rot „Nicht geleert“ mit Grund); darunter steht `pebsStand` =
+  „Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“ für das Ende des letzten Laufs auf diesem Gerät. Gefunden werden
   sie über die Dashboard-Ressourcen (WS `lovelace/resources`), die Module der Integrationen (`import("…")` in der
   Startseite), Panels (`hass.panels`), alles schon Geladene (Resource Timing) und deren relative Importe – höchstens 400
   Dateien, 4 gleichzeitig, 20 s je Datei. Vorher liest die Karte die alten Kopien; die Meldung danach lautet
@@ -41,9 +47,13 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
   „Neu laden“ stehen (schließbar). „Neu laden“ leert den Cache samt der neuen Adressen und lädt neu, danach
   „✓ Neu geladen – neue Version: …“. Dieselbe Neuerung wird je Sitzung nur einmal gemeldet.
 - **Zahnrad** oben rechts: Schalter „Bei neuen Kartenversionen „Neu laden“ anbieten“ (gilt nur für dieses Gerät) und Knopf
-  „Jetzt prüfen“ (dreht sich; zeigt „✓ Alles aktuell“ oder die neue Version – auch bei abgeschaltetem Schalter).
-- **Statuszeile:** „Zuletzt TT.MM., HH:MM: …“ für den letzten Lauf auf diesem Gerät; markier- und kopierbar.
-- **Zugeklappte Erklärung** „ℹ️ Was macht dieser Knopf?“ mit „Neu in 1.1.0“ und der Versionsnummer.
+  „Jetzt prüfen“ mit `PebsAktualisieren` („Wird geprüft …“, ✓ „Geprüft“ oder rot mit Grund) und darunter `pebsStand` der
+  letzten gelungenen Prüfung (auch der automatischen). Zeigt „✓ Alles aktuell“ oder die neue Version – auch bei
+  abgeschaltetem Schalter. Läuft eine automatische Prüfung, dreht sich das ⟳ an „Jetzt prüfen“; läuft „Neu laden“ aus der
+  Meldung, dreht es sich an „Jetzt leeren“.
+- **Statuszeile:** „Ergebnis: x von y Dateien waren veraltet …“ für den letzten Lauf auf diesem Gerät, sonst Fortschritt
+  und Hinweise; markier- und kopierbar.
+- **Zugeklappte Erklärung** „ℹ️ Was macht dieser Knopf?“ mit „Neu in 1.1.0“, „Neu in 1.2.0“ und der Versionsnummer.
 - **Optionen** (auch im Bearbeiten-Dialog): `name` (Titel), `auto_start`, `erklaerung` (Erklärung anzeigen).
 - In der Kartenauswahl „peBs Cache leeren“ (`custom:pebs-cache-leeren-card`); in der Browser-Konsole prüft
   `window.pebsCacheLeeren.pruefe()` von Hand.
@@ -62,10 +72,10 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
 
 - Das Repo ist öffentlich: keine echten Namen, Adressen oder sonstigen persönlichen Angaben in Code, Tests, Kommentaren oder Commits. Die Karte selbst verarbeitet keine persönlichen Daten, nur Dateiadressen.
 
-## So ist sie in Home Assistant eingerichtet (Stand 18.12.2026)
+## So ist sie in Home Assistant eingerichtet (seit 18.12.2026)
 
 - Installiert über den Marketplace (Repo-ID 1502399476). Die Ressource setzt der Marketplace selbst:
-  `/local/community/peBs-ha-frontendcache-leeren-button/peBs-cache-leeren-card.js?v=1502399476-1.1.0`.
+  `/local/community/peBs-ha-frontendcache-leeren-button/peBs-cache-leeren-card.js?v=1502399476-<Version>`.
 - Dashboard `cache-leeren` – Titel „Cache leeren“, Symbol `mdi:cached`, in der Seitenleiste, für alle Benutzer sichtbar –
   mit einer Ansicht `start` (`sections`, `max_columns: 1`) und der Karte mit `auto_start: true`.
 - Die frühere Handinstallation (`/local/peBs-cache-leeren-card/…`, Ressource und Datei) wurde am 18.12.2026 entfernt.
@@ -78,6 +88,21 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
 - Erkennung: Dashboard-Ressourcen (WS `lovelace/resources`), `import("…")` in der frisch geholten Startseite und Panels werden mit dem verglichen, was die Seite geladen hat. Ohne Änderung keine Meldung – das muss so bleiben. Ein Panel zählt nur, wenn eine ältere Fassung davon schon geladen war.
 - Die Karte zeichnet nicht neu (nur die Statuszeile ändert sich), deshalb ohne `PebsPosition`.
 
+## Aktualisieren-Knopf und „Zuletzt aktualisiert“ (feste Regel für alle peBs-Karten, 27.12.2026, ab 1.2.0)
+
+- Jeder Knopf, der Daten neu holt, nutzt den gemeinsamen Baustein `PebsAktualisieren` (Attribut `data-pebs-ak`, unverändert
+  aus den anderen Karten – hier am 27.12.2026 aus peBs-ha-einkaeufe übernommen): Solange es läuft, dreht sich das ⟳;
+  danach kurz ✓ (grün) oder rot mit dem Grund. Läuft etwas von selbst, setzt die Karte `data-pebs-ak="laeuft"`.
+- Beim Knopf steht immer `pebsStand(zeit)`: „Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“ – mit Datum, nicht „Stand“,
+  „heute“ oder „vor 5 Min.“. Nach dem Aktualisieren muss dort die neue Zeit stehen.
+- `pebsStand` steht direkt hinter `PebsAktualisieren` und ist in allen peBs-Karten gleich. Ändert sich der Baustein in den
+  anderen Karten, hier denselben Block (zwischen „Animierter Aktualisieren-Knopf“ und „Ende …“) unverändert ersetzen.
+- Hier: „Jetzt leeren“ (`data-aktion="leeren"`, Texte „Wird geleert …|Geleert|Nicht geleert“) – `zeit` = Ende des letzten
+  Laufs auf diesem Gerät (`ZULETZT_KEY`); „Jetzt prüfen“ (`data-aktion="pruefen"`, „Wird geprüft …|Geprüft|Nicht geprüft“) –
+  `zeit` = letzte gelungene Prüfung (`GEPRUEFT_KEY`). Läufe im Hintergrund melden sich über das Ereignis
+  `pebs-cache-leeren-laeuft` (`meldeLauf`); die Karte setzt dann `data-pebs-ak="laeuft"` (`_zeigeLauf`). Nach einem
+  erfolgreichen Leeren bleibt das ✓ 0,7 s stehen, dann wird neu geladen.
+
 ## Hintergrund
 
 - Home Assistant liefert `/local/…` und die statischen Pfade der Integrationen (`StaticPathConfig(…, cache_headers=True)`) mit `Cache-Control: public, max-age=2678400` (31 Tage) aus. Normales Neuladen und sogar ein App-Neustart behalten dann die alte Datei – in Chromium nachgestellt.
@@ -87,7 +112,7 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
 
 ## Offen
 
-- Noch nicht an die Regel vom 27.12.2026 für alle peBs-Karten angepasst: „Jetzt prüfen“ (und „Jetzt leeren“) mit dem gemeinsamen Baustein `PebsAktualisieren` (Attribut `data-pebs-ak`) und daneben `pebsStand(zeit)` = „Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“. Beides unverändert aus einer anderen peBs-Karte nehmen (z. B. peBs-ha-einkaeufe).
+- Nichts offen (Stand 27.12.2026).
 
 ## Testen
 
@@ -98,9 +123,10 @@ python3 test/mockserver.py 8781 nosw & python3 test/mockserver.py 8782 sw &
 PLAYWRIGHT_BASIS=/pfad/zu/node_modules/ CHROME_PFAD=/usr/bin/google-chrome node test/kartentest.mjs
 ```
 
-Geprüft werden: Auto-Start mit Rücksprung, direktes Öffnen ohne Auto-Start, Knopf, Abbrechen, Erkennung nach Neustart und nach Marketplace-Update, „Neu laden“, keine Meldung ohne Änderung, Abschalten pro Gerät. Am Ende muss „Seitenfehler: keine“ stehen.
+Geprüft werden: Auto-Start mit Rücksprung, direktes Öffnen ohne Auto-Start, Knopf, Abbrechen, Erkennung nach Neustart und nach Marketplace-Update, „Neu laden“, keine Meldung ohne Änderung, Abschalten pro Gerät, ⟳ und ✓ an beiden Knöpfen, ⟳ bei Prüfung im Hintergrund und das Format von „Zuletzt aktualisiert“. Am Ende muss „GESAMT: alles bestanden“ stehen (sonst Exit-Code 1).
 
 ## Versionen
 
 - 1.0.0 und 1.0.1 (18.12.2026, nur von Hand in `www/` installiert): Cache leeren per Knopf, Seitenleisten-Eintrag mit Auto-Start und Rücksprung, Meldung „x von y veraltet“.
 - 1.1.0 (18.12.2026, erstes Release): Erkennung neuer Kartenversionen mit „Neu laden“, Zahnrad mit Schalter pro Gerät und „Jetzt prüfen“.
+- 1.2.0 (27.12.2026): „Jetzt leeren“ und „Jetzt prüfen“ mit den gemeinsamen Bausteinen `PebsAktualisieren` und `pebsStand` (Regel vom 27.12.2026), ⟳ auch bei Läufen im Hintergrund, Statuszeile „Ergebnis: …“.

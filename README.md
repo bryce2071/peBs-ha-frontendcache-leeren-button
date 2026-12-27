@@ -89,6 +89,13 @@ Meldung.
 **Zahnrad** oben rechts in der Karte: die Meldungen für dieses Gerät abschalten (z. B. auf einem Wandtablet) oder
 sofort prüfen.
 
+## Knöpfe und „Zuletzt aktualisiert“
+
+„Jetzt leeren“ und „Jetzt prüfen“ arbeiten wie die Aktualisieren-Knöpfe aller peBs-Karten: Das ⟳ dreht sich, solange
+sie arbeiten – auch bei einer Prüfung im Hintergrund –, danach steht kurz ✓ in Grün oder Rot mit dem Grund. Unter
+jedem Knopf steht „Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“: beim Leeren der letzte Lauf auf diesem Gerät, beim
+Prüfen die letzte Prüfung. Die Zeile darunter zeigt das Ergebnis des letzten Laufs.
+
 ## So funktioniert das Leeren
 
 Home Assistant gibt Kartendateien mit 31 Tagen Zwischenspeicher-Dauer aus (`/local/…` und die Pfade der
