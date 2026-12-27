@@ -130,3 +130,13 @@ Geprüft werden: Auto-Start mit Rücksprung, direktes Öffnen ohne Auto-Start, K
 - 1.0.0 und 1.0.1 (18.12.2026, nur von Hand in `www/` installiert): Cache leeren per Knopf, Seitenleisten-Eintrag mit Auto-Start und Rücksprung, Meldung „x von y veraltet“.
 - 1.1.0 (18.12.2026, erstes Release): Erkennung neuer Kartenversionen mit „Neu laden“, Zahnrad mit Schalter pro Gerät und „Jetzt prüfen“.
 - 1.2.0 (27.12.2026): „Jetzt leeren“ und „Jetzt prüfen“ mit den gemeinsamen Bausteinen `PebsAktualisieren` und `pebsStand` (Regel vom 27.12.2026), ⟳ auch bei Läufen im Hintergrund, Statuszeile „Ergebnis: …“.
+
+## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
+
+Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgelegt):
+
+- Lizenz MIT (Datei `LICENSE`). Die README endet mit dem Abschnitt „Haftungsausschluss“ (privates Hobbyprojekt,
+  kostenlos und ohne Gewähr, Nutzung auf eigene Gefahr, darunter eine englische Zeile) – beim Überarbeiten der
+  README stehen lassen.
+- Tests, Beispiele und Kommentare nur mit erfundenen Namen und Orten (z. B. „Musterstadt“): keine echten Namen,
+  Adressen, Koordinaten, Kennzeichen, Vertrags- oder Versichertennummern, Zugangsdaten oder Messwerte.
