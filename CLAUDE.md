@@ -1,22 +1,93 @@
 # Hinweise für Claude
 
+## Inhaltsverzeichnis: Thema → Stelle
+
+Alles steckt in `peBs-cache-leeren-card.js`. Zuerst hier nachsehen, dann mit `grep -n "<Suchwort>" peBs-cache-leeren-card.js`
+springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
+
+| Thema | Suchwort |
+| --- | --- |
+| Einstellwerte (Zeiten, Grenzen, Grundgerüst-Pfade) | `AUTO_VERZOEGERUNG_MS`, `PRUEF_TAKT_MS`, `PRUEF_NACH_NEUSTART_MS`, `KERN_PFADE` |
+| Gespeicherte Werte (Session/Gerät) | `ERGEBNIS_KEY`, `SPERRE_KEY`, `ZULETZT_KEY`, `HINWEIS_KEY`, `GEMELDET_KEY` |
+| Dateien finden (Ressourcen, Module, Panels, Geladenes) | `sammleDateien`, `findeImporte`, `normalisiere` |
+| Cache leeren, alt/neu vergleichen, Service Worker | `leereCache` |
+| Meldung nach dem Neuladen | `Nach dem Neuladen: Ergebnis` |
+| Erkennung neuer Kartenversionen | `sucheNeueVersionen`, `geladeneSchluessel`, `schluessel` |
+| Wann geprüft wird (Neustart, App zurück, Takt) | `starteUeberwachung`, `pruefe` |
+| Meldung „Neue Kartenversion“ und „Neu laden“ | `meldeNeueVersionen`, `ladeNeu`, `zeigeMeldung` |
+| Rücksprung zur vorherigen Seite | `NAV`, `location.replace` |
+| Auto-Start, Countdown, Abbrechen, Schleifenschutz | `_pruefeAutoStart`, `_zeigeCountdown`, `_brichAb` |
+| Knopf „Jetzt leeren“ | `_starte` |
+| Zahnrad, Schalter pro Gerät, „Jetzt prüfen“ | `_jetztPruefen`, `hinweis-schalter`, `zahnrad` |
+| Statuszeile, „Zuletzt …“ | `_status`, `_zeigeZuletzt`, `_zeigeNeuigkeiten` |
+| Aussehen, zugeklappte Erklärung | `_baue`, `Was macht dieser Knopf` |
+| Bearbeiten-Dialog, Kartenauswahl | `getConfigForm`, `customCards` |
+
+## Funktionen (Stand 1.1.0)
+
+- **Cache leeren (Knopf „Jetzt leeren“):** holt alle eigenen Dateien frisch vom Server und lädt dann neu. Gefunden werden
+  sie über die Dashboard-Ressourcen (WS `lovelace/resources`), die Module der Integrationen (`import("…")` in der
+  Startseite), Panels (`hass.panels`), alles schon Geladene (Resource Timing) und deren relative Importe – höchstens 400
+  Dateien, 4 gleichzeitig, 20 s je Datei. Vorher liest die Karte die alten Kopien; die Meldung danach lautet
+  „✓ Cache geleert – x von y Dateien waren veraltet: Namen …“ (dazu „· n nicht erreichbar“, wenn eine Datei fehlt).
+  Anmeldung und Geräte-Einstellungen bleiben erhalten.
+- **Seitenleisten-Eintrag** (`auto_start: true`): beim Antippen „Startet gleich …“ (1,5 s, Knopf „Abbrechen“), dann leeren
+  und mit `location.replace` zurück zur vorherigen Seite (unbekannt: `/`). Startet nicht, wenn die App direkt auf der Seite
+  öffnet, nicht in Vorschau oder Bearbeiten (`?edit=1`) und nicht zweimal innerhalb von 15 s. Ein Tipp auf „Jetzt leeren“
+  während des Countdowns startet sofort, mit Rücksprung.
+- **Erkennung neuer Kartenversionen** (auf jeder Dashboard-Seite, auch ohne sichtbare Karte): nach dem Wiederverbinden
+  (HA-Neustart) nach 10 s, 60 s und 180 s, beim Zurückkehren in die App nach 3 s, alle 5 Min. solange sichtbar und 45 s
+  nach dem Laden; automatische Prüfungen höchstens alle 20 s. Dann bleibt unten „🔄 Neue Kartenversion: …“ mit Knopf
+  „Neu laden“ stehen (schließbar). „Neu laden“ leert den Cache samt der neuen Adressen und lädt neu, danach
+  „✓ Neu geladen – neue Version: …“. Dieselbe Neuerung wird je Sitzung nur einmal gemeldet.
+- **Zahnrad** oben rechts: Schalter „Bei neuen Kartenversionen „Neu laden“ anbieten“ (gilt nur für dieses Gerät) und Knopf
+  „Jetzt prüfen“ (dreht sich; zeigt „✓ Alles aktuell“ oder die neue Version – auch bei abgeschaltetem Schalter).
+- **Statuszeile:** „Zuletzt TT.MM., HH:MM: …“ für den letzten Lauf auf diesem Gerät; markier- und kopierbar.
+- **Zugeklappte Erklärung** „ℹ️ Was macht dieser Knopf?“ mit „Neu in 1.1.0“ und der Versionsnummer.
+- **Optionen** (auch im Bearbeiten-Dialog): `name` (Titel), `auto_start`, `erklaerung` (Erklärung anzeigen).
+- In der Kartenauswahl „peBs Cache leeren“ (`custom:pebs-cache-leeren-card`); in der Browser-Konsole prüft
+  `window.pebsCacheLeeren.pruefe()` von Hand.
+
 ## Versionsnummern und Releases
 
 - Jede Änderung an `peBs-cache-leeren-card.js` bekommt eine neue Versionsnummer `x.y.z`: Fehlerbehebung → z, neue Funktion → y, große Umstellung → x.
 - Die Nummer steht hier:
   - `peBs-cache-leeren-card.js` (`VERSION` und Kopfkommentar „Version x.y.z“)
 - Nach dem Push auf `main` legt die Action „Release“ (`.github/workflows/release.yml`) Tag und GitHub-Release mit dieser Nummer an (ohne „v“, z. B. `1.1.0`). Die Commit-Texte seit dem letzten Release werden zu den Release-Notes, die Home Assistant im Update-Dialog zeigt – deshalb als Betreff „x.y.z: Was ist neu“ und darunter kurz auf Deutsch, was sich ändert.
-- Ohne neue Nummer gibt es kein Release, und der Marketplace in Home Assistant bietet kein Update an; die Action schlägt dann fehl. Tags und Releases nicht von Hand anlegen oder verschieben.
-- In Home Assistant installieren: warten, bis GitHub das Release in der Liste zeigt (`gh api repos/bryce2071/peBs-ha-frontendcache-leeren-button/releases --jq '.[0].tag_name'` ergibt `x.y.z`; das dauert manchmal einige Minuten, vorher sieht es der Marketplace nicht), dann im Marketplace `update_information` und `download` für dieses Repo, danach die App bzw. den Browser neu laden.
-- Neue Funktionen in der zugeklappten Erklärung der Karte mit „Neu in x.y.z“ beschreiben.
+- Ohne neue Nummer gibt es kein Release, und der Marketplace in Home Assistant bietet kein Update an; die Action schlägt dann fehl. Tags und Releases nicht von Hand anlegen oder verschieben. Änderungen nur an README, CLAUDE.md oder `test/` brauchen keine neue Nummer.
+- In Home Assistant installieren: warten, bis GitHub das Release in der Liste zeigt (`gh api repos/bryce2071/peBs-ha-frontendcache-leeren-button/releases --jq '.[0].tag_name'` ergibt `x.y.z`; das dauert manchmal einige Minuten, vorher sieht es der Marketplace nicht), dann im Marketplace `update_information` und `download` für dieses Repo, danach die App bzw. den Browser neu laden. Kein Neustart von Home Assistant nötig (nur eine Dashboard-Karte).
+- Neue Funktionen in der zugeklappten Erklärung der Karte mit „Neu in x.y.z“ beschreiben und hier unter „Funktionen“ und „Versionen“ nachtragen.
+
+## Datenschutz
+
+- Das Repo ist öffentlich: keine echten Namen, Adressen oder sonstigen persönlichen Angaben in Code, Tests, Kommentaren oder Commits. Die Karte selbst verarbeitet keine persönlichen Daten, nur Dateiadressen.
+
+## So ist sie in Home Assistant eingerichtet (Stand 18.12.2026)
+
+- Installiert über den Marketplace (Repo-ID 1502399476). Die Ressource setzt der Marketplace selbst:
+  `/local/community/peBs-ha-frontendcache-leeren-button/peBs-cache-leeren-card.js?v=1502399476-1.1.0`.
+- Dashboard `cache-leeren` – Titel „Cache leeren“, Symbol `mdi:cached`, in der Seitenleiste, für alle Benutzer sichtbar –
+  mit einer Ansicht `start` (`sections`, `max_columns: 1`) und der Karte mit `auto_start: true`.
+- Die frühere Handinstallation (`/local/peBs-cache-leeren-card/…`, Ressource und Datei) wurde am 18.12.2026 entfernt.
 
 ## Aufbau der Karte
 
 - Die Datei hat zwei Teile: einen globalen Teil, der auf jeder Dashboard-Seite läuft (Rücksprung-Merker, Meldung nach dem Neuladen, Erkennung neuer Kartenversionen), und die Karte selbst. Der globale Teil darf nur einmal laufen (`window.__pebsCacheLeerenUeberwachung`).
 - Cache leeren: jede eigene Datei mit `fetch(url, { cache: "reload" })` frisch holen – das ersetzt die Kopie im Zwischenspeicher des Browsers bzw. der App-Ansicht – und danach neu laden. Pfade des HA-Grundgerüsts (`/frontend_latest/`, `/static/` …) bleiben außen vor. Mit Service Worker (HTTPS) zusätzlich dessen Speicher leeren, außer dem Precache.
 - Auto-Start (`auto_start: true`, Seitenleisten-Eintrag „Cache leeren“) nur nach Antippen, nicht wenn die App direkt auf der Seite startet (Navigation-Timing), dazu eine 15-Sekunden-Sperre – sonst droht eine Endlosschleife. Danach `location.replace` auf die vorherige Seite.
-- Erkennung: Dashboard-Ressourcen (WS `lovelace/resources`), `import("…")` in der frisch geholten Startseite und Panels werden mit dem verglichen, was die Seite geladen hat. Ohne Änderung keine Meldung – das muss so bleiben.
+- Erkennung: Dashboard-Ressourcen (WS `lovelace/resources`), `import("…")` in der frisch geholten Startseite und Panels werden mit dem verglichen, was die Seite geladen hat. Ohne Änderung keine Meldung – das muss so bleiben. Ein Panel zählt nur, wenn eine ältere Fassung davon schon geladen war.
 - Die Karte zeichnet nicht neu (nur die Statuszeile ändert sich), deshalb ohne `PebsPosition`.
+
+## Hintergrund
+
+- Home Assistant liefert `/local/…` und die statischen Pfade der Integrationen (`StaticPathConfig(…, cache_headers=True)`) mit `Cache-Control: public, max-age=2678400` (31 Tage) aus. Normales Neuladen und sogar ein App-Neustart behalten dann die alte Datei – in Chromium nachgestellt.
+- Die Android-Companion-App hat keinen Benachrichtigungsbefehl zum Cache-Leeren (Doku geprüft am 18.12.2026). Dort gibt es nur Einstellungen → Companion App → Problemlösungen → Frontend-Cache zurücksetzen; das löscht auch die Website-Daten des Geräts.
+- Die peBs-Integrationen binden ihre Karten schon mit `?v={VERSION}` ein (`frontend.add_extra_js_url`); nach einem Update reicht also Neuladen. Der App-Knopf diente meist nur zum Neuladen, weil die Android-App kein Herunterziehen zum Neuladen kennt.
+- `fetch(url, { cache: "reload" })` ersetzt die Kopie im HTTP-Cache und nimmt die alte aus dem Speicher-Cache der Seite; nach `location.reload()` lädt Chromium die neue Fassung (getestet, auch mit Service Worker).
+
+## Offen
+
+- Noch nicht an die Regel vom 27.12.2026 für alle peBs-Karten angepasst: „Jetzt prüfen“ (und „Jetzt leeren“) mit dem gemeinsamen Baustein `PebsAktualisieren` (Attribut `data-pebs-ak`) und daneben `pebsStand(zeit)` = „Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“. Beides unverändert aus einer anderen peBs-Karte nehmen (z. B. peBs-ha-einkaeufe).
 
 ## Testen
 
@@ -28,3 +99,8 @@ PLAYWRIGHT_BASIS=/pfad/zu/node_modules/ CHROME_PFAD=/usr/bin/google-chrome node 
 ```
 
 Geprüft werden: Auto-Start mit Rücksprung, direktes Öffnen ohne Auto-Start, Knopf, Abbrechen, Erkennung nach Neustart und nach Marketplace-Update, „Neu laden“, keine Meldung ohne Änderung, Abschalten pro Gerät. Am Ende muss „Seitenfehler: keine“ stehen.
+
+## Versionen
+
+- 1.0.0 und 1.0.1 (18.12.2026, nur von Hand in `www/` installiert): Cache leeren per Knopf, Seitenleisten-Eintrag mit Auto-Start und Rücksprung, Meldung „x von y veraltet“.
+- 1.1.0 (18.12.2026, erstes Release): Erkennung neuer Kartenversionen mit „Neu laden“, Zahnrad mit Schalter pro Gerät und „Jetzt prüfen“.
