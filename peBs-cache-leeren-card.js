@@ -1,6 +1,6 @@
 /*
  * peBs Cache leeren – Dashboard-Karte für Home Assistant
- * Version 1.2.0
+ * Version 1.3.0
  *
  * Holt alle Dateien der Zusatzkarten (Dashboard-Ressourcen, Karten aus
  * Integrationen, eigene Seiten) frisch vom Server, ersetzt damit die alten
@@ -13,8 +13,11 @@
  *
  * Neu in 1.2.0: „Jetzt leeren“ und „Jetzt prüfen“ nutzen den gemeinsamen Baustein PebsAktualisieren
  * (⟳ dreht sich, danach ✓ oder rot mit Grund) und zeigen pebsStand („Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“).
+ *
+ * Neu in 1.3.0: Die Erklärung steht hinter einem Fragezeichen oben rechts, links neben dem Zahnrad (grün umrandet),
+ * die Einstellungen hinter dem Zahnrad sind blau umrandet – beide oben und unten mit einer Zeile zum Schließen.
  */
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const TAG = "pebs-cache-leeren-card";
 
 const ERGEBNIS_KEY = "pebs-cache-leeren:ergebnis"; // sessionStorage: Meldung nach dem Neuladen
@@ -836,7 +839,7 @@ class PebsCacheLeerenCard extends HTMLElement {
         ({
           name: "Titel",
           auto_start: "Beim Öffnen der Seite sofort starten und danach zurückspringen",
-          erklaerung: "Erklärung (zugeklappt) anzeigen",
+          erklaerung: "Fragezeichen mit Erklärungen anzeigen",
         })[s.name],
     };
   }
@@ -1094,11 +1097,31 @@ class PebsCacheLeerenCard extends HTMLElement {
         .symbol { --mdc-icon-size: 28px; color: var(--primary-color); }
         .name { font-size: 1.15rem; font-weight: 600; color: var(--primary-text-color); }
         .unter { font-size: 0.9rem; color: var(--secondary-text-color); }
-        .zahnrad {
-          margin-left: auto; background: none; border: none; padding: 6px; border-radius: 50%;
-          color: var(--secondary-text-color); cursor: pointer; line-height: 0;
+        .ecke { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
+        .eck-knopf {
+          flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 36px; padding: 0;
+          background: none; border: 0; border-radius: 8px; color: var(--secondary-text-color); cursor: pointer;
+          --mdc-icon-size: 22px; -webkit-tap-highlight-color: transparent;
         }
-        .zahnrad.offen { color: var(--primary-color); }
+        .eck-knopf:hover, .eck-knopf:focus-visible { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 10%, transparent); outline: none; }
+        .zahnrad.offen { color: #1976d2; }
+        .fragezeichen.offen { color: var(--success-color, #43a047); }
+        .bereich {
+          --b-grundfl: var(--ha-card-background, var(--card-background-color, #fff));
+          --b-farbe: #1976d2; --b-grund: color-mix(in srgb, var(--primary-text-color) 7%, var(--b-grundfl));
+          margin: 0 0 14px; border: 2px solid var(--b-farbe); border-radius: 12px; overflow: hidden;
+          background: var(--b-grund); color: var(--primary-text-color);
+        }
+        .bereich.hilfe { --b-farbe: var(--success-color, #43a047); --b-grund: color-mix(in srgb, var(--success-color, #43a047) 9%, var(--b-grundfl)); }
+        .zu {
+          display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; margin: 0; padding: 2px 12px;
+          border: 0; border-radius: 0; background: var(--b-farbe); font: inherit; font-size: 13px; font-weight: 600;
+          color: #fff; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent;
+        }
+        .zu span { flex: 1; min-width: 0; }
+        .zu i { flex: none; font-style: normal; font-weight: 400; font-size: 12px; opacity: .9; }
+        .zu b { flex: none; font-size: 13px; padding: 0 6px; }
+        .bereich-inhalt { padding: 10px 12px; font-size: 0.92rem; }
         button.knopf {
           width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
           padding: 14px 16px; border: none; border-radius: 12px; cursor: pointer;
@@ -1126,21 +1149,11 @@ class PebsCacheLeerenCard extends HTMLElement {
           display: inline-flex; align-items: center; gap: 6px;
         }
         .pruefen ha-icon { --mdc-icon-size: 18px; }
-        .einstellungen {
-          margin-top: 12px; padding: 10px 12px; border: 1px solid var(--divider-color); border-radius: 12px;
-          font-size: 0.92rem; color: var(--primary-text-color);
-        }
         .einstellungen label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
-        .einstellungen input { margin-top: 2px; width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
-        details.info { margin-top: 14px; border-top: 1px solid var(--divider-color); padding-top: 10px; }
-        details.info summary { cursor: pointer; color: var(--secondary-text-color); font-size: 0.92rem; list-style: none; }
-        details.info summary::-webkit-details-marker { display: none; }
-        details.info summary::after { content: " ▸"; }
-        details.info[open] summary::after { content: " ▾"; }
+        .einstellungen input { margin-top: 2px; width: 18px; height: 18px; accent-color: #1976d2; flex: none; }
         .text { font-size: 0.9rem; line-height: 1.45; color: var(--primary-text-color); user-select: text; -webkit-user-select: text; }
-        .text ul { margin: 8px 0 0; padding-left: 20px; }
+        .text ul { margin: 0; padding-left: 20px; }
         .text li { margin-bottom: 4px; }
-        .version { margin-top: 8px; font-size: 0.8rem; color: var(--secondary-text-color); }
         [hidden] { display: none !important; }
       </style>
       <ha-card>
@@ -1150,34 +1163,18 @@ class PebsCacheLeerenCard extends HTMLElement {
             <div class="name">${name}</div>
             <div class="unter">Karten auf diesem Gerät frisch laden</div>
           </div>
-          <button class="zahnrad" type="button" aria-label="Einstellungen" title="Einstellungen">
-            <ha-icon icon="mdi:cog"></ha-icon>
-          </button>
-        </div>
-        <div class="reihe reihe-leeren">
-          <button class="knopf" type="button" data-aktion="leeren" data-pebs-ak="${ZUSTAND.leertGerade ? "laeuft" : ""}"
-            data-pebs-ak-text="Wird geleert …|Geleert|Nicht geleert" aria-label="Cache jetzt leeren">
-            <ha-icon icon="mdi:refresh"></ha-icon><span class="knopf-text">Jetzt leeren</span>
-          </button>
-          <div class="stand stand-leeren"></div>
-        </div>
-        <div class="balken" hidden><div class="fuellung"></div></div>
-        <div class="status" aria-live="polite"></div>
-        <button class="abbrechen" type="button" hidden>Abbrechen</button>
-        <div class="einstellungen" hidden>
-          <label>
-            <input type="checkbox" class="hinweis-schalter">
-            <span>Bei neuen Kartenversionen „Neu laden“ anbieten (gilt nur für dieses Gerät)</span>
-          </label>
-          <div class="reihe pruefen-reihe">
-            <button class="pruefen" type="button" data-aktion="pruefen" data-pebs-ak="${ZUSTAND.prueftGerade ? "laeuft" : ""}"
-              data-pebs-ak-text="Wird geprüft …|Geprüft|Nicht geprüft"><ha-icon icon="mdi:refresh"></ha-icon><span>Jetzt prüfen</span></button>
-            <div class="stand stand-pruefen"></div>
+          <div class="ecke">
+            <button class="eck-knopf fragezeichen" type="button" aria-label="Erklärungen" title="Erklärungen" aria-expanded="false" ${c.erklaerung === false ? "hidden" : ""}>
+              <ha-icon icon="mdi:help-circle-outline"></ha-icon>
+            </button>
+            <button class="eck-knopf zahnrad" type="button" aria-label="Einstellungen" title="Einstellungen" aria-expanded="false">
+              <ha-icon icon="mdi:cog-outline"></ha-icon>
+            </button>
           </div>
         </div>
-        <details class="info" ${c.erklaerung === false ? "hidden" : ""}>
-          <summary>ℹ️ Was macht dieser Knopf?</summary>
-          <div class="text">
+        <div class="bereich hilfe info" hidden>
+          <button class="zu" type="button" data-zu="hilfe"><span>Erklärungen</span><i>Version ${VERSION}</i><b>▴</b></button>
+          <div class="bereich-inhalt text">
             <ul>
               <li>Holt alle Dateien deiner Zusatzkarten (Marketplace-Karten, peBs-Karten, Karten aus Integrationen) frisch vom Server, ersetzt damit die alten Kopien im Zwischenspeicher dieses Geräts und lädt die Seite neu.</li>
               <li>Ersetzt den Weg über Einstellungen → Companion App → Problemlösungen → Frontend-Cache zurücksetzen.</li>
@@ -1189,10 +1186,36 @@ class PebsCacheLeerenCard extends HTMLElement {
               <li>„Keine Datei war veraltet“, aber eine Karte sieht trotzdem alt aus? Dann liegt es nicht am Cache – meist fehlt nach einem Update noch der Neustart von Home Assistant.</li>
               <li>Eintrag „Cache leeren“ in der Seitenleiste: startet nach kurzem „Startet gleich …“ von selbst (mit Abbrechen-Knopf) und springt danach zurück zur vorherigen Seite. Öffnet die App direkt auf dieser Seite, startet er nicht von selbst – dann einfach tippen.</li>
               <li>Hilft es einmal nicht: Der App-Knopf unter Problemlösungen leert zusätzlich alles andere (danach müssen manche Geräte-Einstellungen neu gesetzt werden).</li>
+              <li><b>Neu in 1.3.0:</b> Diese Erklärungen stehen hinter dem Fragezeichen oben rechts, links neben dem Zahnrad (grün umrandet). Die Einstellungen hinter dem Zahnrad sind blau umrandet. Beide schließt du mit einem Tipp auf das Symbol oder auf die Zeile ganz oben bzw. ganz unten.</li>
             </ul>
-            <div class="version">peBs Cache leeren · Version ${VERSION}</div>
           </div>
-        </details>
+          <button class="zu" type="button" data-zu="hilfe"><span>Erklärungen schließen</span><b>▴</b></button>
+        </div>
+        <div class="bereich einstellungen" hidden>
+          <button class="zu" type="button" data-zu="einst"><span>Einstellungen</span><i>Version ${VERSION}</i><b>▴</b></button>
+          <div class="bereich-inhalt">
+            <label>
+            <input type="checkbox" class="hinweis-schalter">
+            <span>Bei neuen Kartenversionen „Neu laden“ anbieten (gilt nur für dieses Gerät)</span>
+          </label>
+          <div class="reihe pruefen-reihe">
+            <button class="pruefen" type="button" data-aktion="pruefen" data-pebs-ak="${ZUSTAND.prueftGerade ? "laeuft" : ""}"
+              data-pebs-ak-text="Wird geprüft …|Geprüft|Nicht geprüft"><ha-icon icon="mdi:refresh"></ha-icon><span>Jetzt prüfen</span></button>
+            <div class="stand stand-pruefen"></div>
+          </div>
+          </div>
+          <button class="zu" type="button" data-zu="einst"><span>Einstellungen schließen</span><b>▴</b></button>
+        </div>
+        <div class="reihe reihe-leeren">
+          <button class="knopf" type="button" data-aktion="leeren" data-pebs-ak="${ZUSTAND.leertGerade ? "laeuft" : ""}"
+            data-pebs-ak-text="Wird geleert …|Geleert|Nicht geleert" aria-label="Cache jetzt leeren">
+            <ha-icon icon="mdi:refresh"></ha-icon><span class="knopf-text">Jetzt leeren</span>
+          </button>
+          <div class="stand stand-leeren"></div>
+        </div>
+        <div class="balken" hidden><div class="fuellung"></div></div>
+        <div class="status" aria-live="polite"></div>
+        <button class="abbrechen" type="button" hidden>Abbrechen</button>
       </ha-card>`;
     PebsAktualisieren.anbinden(this._root); // animierter Aktualisieren-Knopf
     const $ = (s) => this._root.querySelector(s);
@@ -1206,6 +1229,9 @@ class PebsCacheLeerenCard extends HTMLElement {
     this._abbrechen = $("button.abbrechen");
     this._einstellungen = $(".einstellungen");
     this._zahnrad = $("button.zahnrad");
+    this._fragezeichen = $("button.fragezeichen");
+    this._hilfe = $(".bereich.hilfe");
+    this._kopf = $(".kopf");
     this._schalter = $(".hinweis-schalter");
     this._prueftKnopf = $("button.pruefen");
 
@@ -1220,10 +1246,21 @@ class PebsCacheLeerenCard extends HTMLElement {
       this._starte(auto);
     });
     this._abbrechen.addEventListener("click", () => this._brichAb());
-    this._zahnrad.addEventListener("click", () => {
-      this._einstellungen.hidden = !this._einstellungen.hidden;
-      this._zahnrad.classList.toggle("offen", !this._einstellungen.hidden);
-    });
+    // Fragezeichen (Erklärungen, grün) und Zahnrad (Einstellungen, blau): Symbol öffnet und schließt,
+    // dazu je eine Zeile oben und unten zum Schließen
+    const klappe = (bereich, knopf, offen) => {
+      bereich.hidden = !offen;
+      knopf.classList.toggle("offen", offen);
+      knopf.setAttribute("aria-expanded", String(offen));
+    };
+    this._zahnrad.addEventListener("click", () => klappe(this._einstellungen, this._zahnrad, this._einstellungen.hidden));
+    this._fragezeichen.addEventListener("click", () => klappe(this._hilfe, this._fragezeichen, this._hilfe.hidden));
+    this._root.querySelectorAll("button.zu").forEach((z) =>
+      z.addEventListener("click", () => {
+        if (z.dataset.zu === "hilfe") klappe(this._hilfe, this._fragezeichen, false);
+        else klappe(this._einstellungen, this._zahnrad, false);
+        this._kopf.scrollIntoView({ block: "nearest" });
+      }));
     this._schalter.checked = hinweisAn();
     this._schalter.addEventListener("change", () => {
       try {

@@ -22,11 +22,12 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
 | Auto-Start, Countdown, Abbrechen, Schleifenschutz | `_pruefeAutoStart`, `_zeigeCountdown`, `_brichAb` |
 | Knopf „Jetzt leeren“ | `_starte` |
 | Zahnrad, Schalter pro Gerät, „Jetzt prüfen“ | `_jetztPruefen`, `hinweis-schalter`, `zahnrad` |
+| Fragezeichen und Zahnrad oben rechts, Bereiche grün/blau, Zeilen zum Schließen | `fragezeichen`, `klappe`, `.bereich`, `button.zu` |
 | Statuszeile „Ergebnis: …“, Hinweise | `_status`, `_zeigeZuletzt`, `_zeigeNeuigkeiten` |
-| Aussehen, zugeklappte Erklärung | `_baue`, `Was macht dieser Knopf` |
+| Aussehen, Erklärungen hinter dem Fragezeichen | `_baue`, `bereich hilfe` |
 | Bearbeiten-Dialog, Kartenauswahl | `getConfigForm`, `customCards` |
 
-## Funktionen (Stand 1.2.0)
+## Funktionen (Stand 1.3.0)
 
 - **Cache leeren (Knopf „Jetzt leeren“):** holt alle eigenen Dateien frisch vom Server und lädt dann neu. Der Knopf
   arbeitet mit dem gemeinsamen Baustein `PebsAktualisieren` (⟳ dreht sich mit Lichtstreifen und „Wird geleert …“,
@@ -53,8 +54,10 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
   Meldung, dreht es sich an „Jetzt leeren“.
 - **Statuszeile:** „Ergebnis: x von y Dateien waren veraltet …“ für den letzten Lauf auf diesem Gerät, sonst Fortschritt
   und Hinweise; markier- und kopierbar.
-- **Zugeklappte Erklärung** „ℹ️ Was macht dieser Knopf?“ mit „Neu in 1.1.0“, „Neu in 1.2.0“ und der Versionsnummer.
-- **Optionen** (auch im Bearbeiten-Dialog): `name` (Titel), `auto_start`, `erklaerung` (Erklärung anzeigen).
+- **Fragezeichen** oben rechts, links neben dem Zahnrad (ab 1.3.0): öffnet die Erklärungen direkt unter der Kopfzeile,
+  mit „Neu in 1.1.0“ … „Neu in 1.3.0“; die Versionsnummer steht in der Kopfzeile des Bereichs. Die frühere Zeile
+  „ℹ️ Was macht dieser Knopf?“ unten in der Karte gibt es nicht mehr.
+- **Optionen** (auch im Bearbeiten-Dialog): `name` (Titel), `auto_start`, `erklaerung` (Fragezeichen mit den Erklärungen anzeigen).
 - In der Kartenauswahl „peBs Cache leeren“ (`custom:pebs-cache-leeren-card`); in der Browser-Konsole prüft
   `window.pebsCacheLeeren.pruefe()` von Hand.
 
@@ -66,7 +69,7 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
 - Nach dem Push auf `main` legt die Action „Release“ (`.github/workflows/release.yml`) Tag und GitHub-Release mit dieser Nummer an (ohne „v“, z. B. `1.1.0`). Die Commit-Texte seit dem letzten Release werden zu den Release-Notes, die Home Assistant im Update-Dialog zeigt – deshalb als Betreff „x.y.z: Was ist neu“ und darunter kurz auf Deutsch, was sich ändert.
 - Ohne neue Nummer gibt es kein Release, und der Marketplace in Home Assistant bietet kein Update an; die Action schlägt dann fehl. Tags und Releases nicht von Hand anlegen oder verschieben. Änderungen nur an README, CLAUDE.md oder `test/` brauchen keine neue Nummer.
 - In Home Assistant installieren: warten, bis GitHub das Release in der Liste zeigt (`gh api repos/bryce2071/peBs-ha-frontendcache-leeren-button/releases --jq '.[0].tag_name'` ergibt `x.y.z`; das dauert manchmal einige Minuten, vorher sieht es der Marketplace nicht), dann im Marketplace `update_information` und `download` für dieses Repo, danach die App bzw. den Browser neu laden. Kein Neustart von Home Assistant nötig (nur eine Dashboard-Karte).
-- Neue Funktionen in der zugeklappten Erklärung der Karte mit „Neu in x.y.z“ beschreiben und hier unter „Funktionen“ und „Versionen“ nachtragen.
+- Neue Funktionen in den Erklärungen hinter dem Fragezeichen mit „Neu in x.y.z“ beschreiben und hier unter „Funktionen“ und „Versionen“ nachtragen.
 
 ## Datenschutz
 
@@ -103,6 +106,19 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
   `pebs-cache-leeren-laeuft` (`meldeLauf`); die Karte setzt dann `data-pebs-ak="laeuft"` (`_zeigeLauf`). Nach einem
   erfolgreichen Leeren bleibt das ✓ 0,7 s stehen, dann wird neu geladen.
 
+## Fragezeichen und Zahnrad (Regel für alle peBs-Karten vom 30.12.2026, hier ab 1.3.0)
+
+- In der Kopfzeile stehen rechts außen `button.fragezeichen` (`mdi:help-circle-outline`) und rechts daneben
+  `button.zahnrad` (`mdi:cog-outline`) in `.ecke`. Nur das Symbol öffnet; der Bereich geht direkt unter der Kopfzeile auf.
+- Erklärungen: `.bereich.hilfe`, 2 px grüner Rand (`--success-color`), Grund 9 % Grün. Einstellungen:
+  `.bereich.einstellungen`, 2 px blauer Rand (`#1976d2`), Grund 7 % Grau. Oben und unten je eine Zeile `button.zu` in der
+  Rahmenfarbe mit weißer Schrift (26 px hoch, ganze Zeile antippbar); in der oberen steht rechts „Version x.y.z“.
+- Die Karte zeichnet nicht neu und hat nur einen Erklärungs- und einen Einstellungsblock, deshalb eine eigene kleine
+  Fassung (`klappe` in `_baue`) statt des großen Bausteins `PebsLeiste` – Farben und Maße sind von dort übernommen
+  (Vorlage: peBs-ha-update-ueberwachung). Ändert sich das Muster dort, hier die Werte in `.bereich` und `.zu` nachziehen.
+- Es gibt keine `details`-Elemente in der Karte, deshalb ohne `PebsKlappen`.
+- `erklaerung: false` blendet nur das Fragezeichen aus.
+
 ## Hintergrund
 
 - Home Assistant liefert `/local/…` und die statischen Pfade der Integrationen (`StaticPathConfig(…, cache_headers=True)`) mit `Cache-Control: public, max-age=2678400` (31 Tage) aus. Normales Neuladen und sogar ein App-Neustart behalten dann die alte Datei – in Chromium nachgestellt.
@@ -112,7 +128,7 @@ springen. Kommt ein neues Thema dazu, hier eine Zeile ergänzen.
 
 ## Offen
 
-- Nichts offen (Stand 27.12.2026).
+- Nichts offen (Stand 1.1.2027).
 
 ## Testen
 
@@ -123,13 +139,14 @@ python3 test/mockserver.py 8781 nosw & python3 test/mockserver.py 8782 sw &
 PLAYWRIGHT_BASIS=/pfad/zu/node_modules/ CHROME_PFAD=/usr/bin/google-chrome node test/kartentest.mjs
 ```
 
-Geprüft werden: Auto-Start mit Rücksprung, direktes Öffnen ohne Auto-Start, Knopf, Abbrechen, Erkennung nach Neustart und nach Marketplace-Update, „Neu laden“, keine Meldung ohne Änderung, Abschalten pro Gerät, ⟳ und ✓ an beiden Knöpfen, ⟳ bei Prüfung im Hintergrund und das Format von „Zuletzt aktualisiert“. Am Ende muss „GESAMT: alles bestanden“ stehen (sonst Exit-Code 1).
+Geprüft werden: Auto-Start mit Rücksprung, direktes Öffnen ohne Auto-Start, Knopf, Abbrechen, Erkennung nach Neustart und nach Marketplace-Update, „Neu laden“, keine Meldung ohne Änderung, Abschalten pro Gerät, ⟳ und ✓ an beiden Knöpfen, ⟳ bei Prüfung im Hintergrund, das Format von „Zuletzt aktualisiert“ sowie Fragezeichen und Zahnrad (Reihenfolge, Öffnen, Schließen über Symbol und Zeilen). Am Ende muss „GESAMT: alles bestanden“ stehen (sonst Exit-Code 1).
 
 ## Versionen
 
 - 1.0.0 und 1.0.1 (18.12.2026, nur von Hand in `www/` installiert): Cache leeren per Knopf, Seitenleisten-Eintrag mit Auto-Start und Rücksprung, Meldung „x von y veraltet“.
 - 1.1.0 (18.12.2026, erstes Release): Erkennung neuer Kartenversionen mit „Neu laden“, Zahnrad mit Schalter pro Gerät und „Jetzt prüfen“.
 - 1.2.0 (27.12.2026): „Jetzt leeren“ und „Jetzt prüfen“ mit den gemeinsamen Bausteinen `PebsAktualisieren` und `pebsStand` (Regel vom 27.12.2026), ⟳ auch bei Läufen im Hintergrund, Statuszeile „Ergebnis: …“.
+- 1.3.0 (1.1.2027): Erklärungen hinter dem Fragezeichen oben rechts, links neben dem Zahnrad (grün umrandet, Version in der Kopfzeile); Einstellungen blau umrandet; beide mit Zeilen zum Schließen oben und unten. Die Zeile „Was macht dieser Knopf?“ entfällt.
 
 ## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
 

@@ -147,6 +147,21 @@ const lauf = async (port, mitSW) => {
     await page.goto(B + "/cache-leeren/start");
     await bereit();
     await page.waitForTimeout(500);
+    // --- Fragezeichen und Zahnrad: öffnen, schließen über Symbol und über die Zeilen oben/unten ---
+    const versteckt = (sel) => page.evaluate((s) => document.querySelector("pebs-cache-leeren-card").shadowRoot.querySelector(s).hidden, sel);
+    const reihenfolge = await page.evaluate(() => [...document.querySelector("pebs-cache-leeren-card").shadowRoot.querySelectorAll(".ecke button")].map((b) => b.classList[1]).join(","));
+    pruefe("Fragezeichen steht links neben dem Zahnrad", reihenfolge === "fragezeichen,zahnrad");
+    pruefe("Erklärungen und Einstellungen anfangs zu", (await versteckt(".bereich.hilfe")) && (await versteckt(".bereich.einstellungen")));
+    await klick("button.fragezeichen");
+    pruefe("Fragezeichen öffnet die Erklärungen mit Versionsnummer", !(await versteckt(".bereich.hilfe")) && /^Version \d+\.\d+\.\d+$/.test(await text(".bereich.hilfe .zu i")));
+    await klick(".bereich.hilfe .zu:last-of-type");
+    pruefe("Zeile unten schließt die Erklärungen", await versteckt(".bereich.hilfe"));
+    await klick("button.fragezeichen");
+    await klick("button.fragezeichen");
+    pruefe("Zweiter Tipp aufs Fragezeichen schließt", await versteckt(".bereich.hilfe"));
+    await klick("button.zahnrad");
+    await klick(".bereich.einstellungen .zu");
+    pruefe("Zeile oben schließt die Einstellungen", await versteckt(".bereich.einstellungen"));
     await klick("button.zahnrad");
     await beobachte("button.pruefen", "pruefenKnopf", "class");
     await setze("ext=3&v=7");

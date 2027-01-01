@@ -68,7 +68,7 @@ erklaerung: false
 |---|---|---|
 | `name` | `Cache leeren` | Titel der Karte |
 | `auto_start` | `false` | Beim Öffnen der Seite sofort starten und danach zur vorherigen Seite zurückspringen (für den Seitenleisten-Eintrag) |
-| `erklaerung` | `true` | Zugeklappte Erklärung „Was macht dieser Knopf?“ anzeigen |
+| `erklaerung` | `true` | Fragezeichen mit den Erklärungen oben rechts anzeigen |
 
 Alle Optionen gibt es auch im Bearbeiten-Dialog.
 
@@ -87,7 +87,8 @@ Startseite eintragen (`import("…?v=1.2.0")`), und eigene Seiten (Panels). Hat 
 Meldung.
 
 **Zahnrad** oben rechts in der Karte: die Meldungen für dieses Gerät abschalten (z. B. auf einem Wandtablet) oder
-sofort prüfen.
+sofort prüfen. Der Bereich geht direkt unter der Kopfzeile auf, blau umrandet, und hat oben und unten eine Zeile zum
+Schließen.
 
 ## Knöpfe und „Zuletzt aktualisiert“
 
@@ -108,8 +109,9 @@ alten Kopien und vergleicht sie mit den frischen.
 
 ## Erklärung in der Karte
 
-Unter „Was macht dieser Knopf?“ (zugeklappt) erklärt die Karte selbst, was sie tut – neue Funktionen sind dort mit
-„Neu in …“ markiert.
+Hinter dem **Fragezeichen** oben rechts, links neben dem Zahnrad, erklärt die Karte selbst, was sie tut – neue
+Funktionen sind dort mit „Neu in …“ markiert. Der Bereich ist grün umrandet, zeigt oben die Versionsnummer und
+schließt mit einem Tipp auf das Fragezeichen oder auf die Zeile ganz oben bzw. ganz unten (ab 1.3.0).
 
 ## Markieren und kopieren
 
